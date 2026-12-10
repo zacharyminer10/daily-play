@@ -260,6 +260,19 @@ body[data-screen=game] #season{opacity:.35}
 @keyframes fall{to{transform:translate(6vw,118vh) rotate(200deg)}}
 @keyframes boogie{from{transform:translateX(-50%) translateY(0) rotate(-12deg)}to{transform:translateX(-50%) translateY(-40px) rotate(12deg)}}
 @media (prefers-reduced-motion:reduce){#season{display:none}.dance span{animation:none}}
+
+.whochip{position:fixed;left:max(16px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));z-index:5;border:4px solid #fff;background:rgba(255,255,255,.85);color:#22304a;border-radius:999px;padding:6px 16px;font-size:20px;font-weight:600;min-height:52px;box-shadow:0 5px 0 rgba(0,0,0,.08)}
+.kids{display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(18px,4vw,40px);max-width:1000px}
+.kid{position:relative;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:10px}
+.ka{width:clamp(130px,18vw,190px);aspect-ratio:1;border-radius:50%;border:7px solid #fff;background:radial-gradient(circle at 35% 30%,#fff 0 30%,#ffeec2);display:grid;place-items:center;font-size:clamp(76px,11vw,116px);box-shadow:0 10px 0 rgba(0,0,0,.1),0 22px 34px rgba(20,40,80,.16);font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.kid:active .ka{transform:translateY(6px)}
+.kn{font-size:clamp(24px,3vw,32px);font-weight:700;background:#fff;color:#22304a;padding:2px 20px;border-radius:999px;box-shadow:0 4px 0 rgba(0,0,0,.07)}
+.kid.ok .ka::after{content:"✓";position:absolute;top:6px;right:6px;width:44px;height:44px;border-radius:50%;background:#3aa655;color:#fff;border:4px solid #fff;font:700 24px/36px Fredoka,sans-serif;text-align:center}
+#who .bubble::before{display:none}
+.kidrow{display:flex;flex-wrap:wrap;gap:4px}
+.avs{display:flex;flex-wrap:wrap;gap:6px}
+.av{width:48px;height:48px;border-radius:50%;border:3px solid #e3e8f0;background:#fff;font-size:28px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.av.on{border-color:var(--coral);box-shadow:0 0 0 3px #ffd5cf}
 </style>
 </head>
 <body>
@@ -269,7 +282,12 @@ body[data-screen=game] #season{opacity:.35}
 <div id="season" aria-hidden="true"></div>
 <div id="deco" aria-hidden="true"></div>
 <div id="app">
+  <section id="who" class="screen">
+    <div class="bubble"><h1>Who's playing?</h1></div>
+    <div id="kids" class="kids"></div>
+  </section>
   <section id="home" class="screen on">
+    <button id="whoChip" class="whochip" hidden aria-label="Switch player"></button>
     <div class="hero">
       <button id="buddy" class="buddy" aria-label="Say hello"><span class="emo" id="buddyE">🎁</span><span class="hat" id="buddyHat"></span></button>
       <div class="bubble"><h1 id="hi">Hi!</h1><p id="bubTxt"></p></div>
@@ -316,14 +334,21 @@ function today(off=0){const d=new Date();d.setDate(d.getDate()-off);return{key:`
 
 /* ---------- saved progress ---------- */
 const KEY='nora-play-v1';
-const DEF={v:1,name:'',birth:'',level:0,voice:'device',devName:'',pace:'slow',sound:true,days:{},stats:{},stickers:[],updated:0};
+const DEF={v:1,name:'',avatar:'🐻',bdate:'',birth:'',level:0,voice:'device',devName:'',pace:'slow',sound:true,days:{},stats:{},stickers:[],updated:0};
 const clone=o=>JSON.parse(JSON.stringify(o));
-function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.v===1)return Object.assign(clone(DEF),j)}catch(e){}return clone(DEF)}
+const PKEY='daily-play-profiles',kidKey=id=>'daily-play-kid-'+id;
+const AVS=['🐻','🐰','🦊','🐼','🐯','🐸','🦁','🐨','🐶','🐱','🦄','🐧'];
+let firstRun=false;try{firstRun=!localStorage.getItem(PKEY)&&!localStorage.getItem(KEY)}catch(e){}
+function loadP(){try{const p=JSON.parse(localStorage.getItem(PKEY));if(p&&Array.isArray(p.list)&&p.list.length&&p.list.includes(p.cur))return p}catch(e){}const p={list:['k1'],cur:'k1'};try{const old=localStorage.getItem(KEY);if(old&&!localStorage.getItem(kidKey('k1')))localStorage.setItem(kidKey('k1'),old);localStorage.setItem(PKEY,JSON.stringify(p))}catch(e){}return p}
+let PR=loadP();
+const saveP=()=>{try{localStorage.setItem(PKEY,JSON.stringify(PR))}catch(e){}};
+function peek(id){try{const j=JSON.parse(localStorage.getItem(kidKey(id)));if(j&&j.v===1)return Object.assign(clone(DEF),j)}catch(e){}return clone(DEF)}
+function load(){try{const j=JSON.parse(localStorage.getItem(kidKey(PR.cur)));if(j&&j.v===1)return Object.assign(clone(DEF),j)}catch(e){}return clone(DEF)}
 let S=load(),dbDoc=null,saveT=0,tts=null;
 const fixBirth=()=>{if(S.voice==='auto')S.voice='device';if(S.voice==='claude')S.voice='claude:buttery';if(!S.pace)S.pace='slow'};fixBirth();
-function save(){S.updated=Date.now();const ks=Object.keys(S.days).sort();while(ks.length>400)delete S.days[ks.shift()];try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}clearTimeout(saveT);saveT=setTimeout(pushDb,1200)}
+function save(){S.updated=Date.now();const ks=Object.keys(S.days).sort();while(ks.length>400)delete S.days[ks.shift()];try{localStorage.setItem(kidKey(PR.cur),JSON.stringify(S))}catch(e){}saveP();clearTimeout(saveT);saveT=setTimeout(pushDb,1200)}
 async function pushDb(){if(!dbDoc)return;try{await dbDoc.set(clone(S))}catch(e){}}
-(async()=>{try{if(!window.claude||!claude.use)return;const db=await claude.use('db');const user=await claude.use('user');if(!db||!user)return;const id=await user.id();if(!id)return;const doc=db.collection('data/users/'+id).doc('progress');const snap=await Promise.race([doc.get(),wait(10000).then(()=>{throw 0})]);dbDoc=doc;if(snap.exists){const d=snap.data();if(d&&d.v===1&&(d.updated||0)>(S.updated||0)){S=Object.assign(clone(DEF),clone(d));fixBirth();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(!run)refresh()}else if((S.updated||0)>((d&&d.updated)||0))pushDb()}else if(S.updated&&!(snap.metadata&&snap.metadata.fromCache))pushDb()}catch(e){}})();
+(async()=>{try{if(!window.claude||!claude.use)return;const db=await claude.use('db');const user=await claude.use('user');if(!db||!user)return;const id=await user.id();if(!id)return;const doc=db.collection('data/users/'+id).doc('progress');const snap=await Promise.race([doc.get(),wait(10000).then(()=>{throw 0})]);dbDoc=doc;if(snap.exists){const d=snap.data();if(d&&d.v===1&&(d.updated||0)>(S.updated||0)){S=Object.assign(clone(DEF),clone(d));fixBirth();try{localStorage.setItem(kidKey(PR.cur),JSON.stringify(S))}catch(e){}if(!run)refresh()}else if((S.updated||0)>((d&&d.updated)||0))pushDb()}else if(S.updated&&!(snap.metadata&&snap.metadata.fromCache))pushDb()}catch(e){}})();
 (async()=>{try{if(window.claude&&claude.use)tts=await claude.use('tts')}catch(e){}})();
 
 /* ---------- voice and sounds ---------- */
@@ -489,7 +514,9 @@ function dayRec(){const t=today();let d=S.days[t.key];if(!d||!Array.isArray(d.pl
 const stage=$('#stage');
 let run=null,cur=null,busy=false,tokG=0;
 const newTok=()=>++tokG;
-function show(id){document.body.dataset.screen=id;document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));$('#gear').hidden=$('#gearTip').hidden=id!=='home'}
+function switchKid(id){if(!PR.list.includes(id))return;try{localStorage.setItem(kidKey(PR.cur),JSON.stringify(S))}catch(e){}PR.cur=id;saveP();S=load();fixBirth();pickVoice();refresh()}
+function showWho(){$('#kids').innerHTML=PR.list.map(id=>{const k=peek(id);const rec=k.days[today().key];const doneT=!!(rec&&rec.sticker);return`<button class="kid ${doneT?'ok':''}" data-k="${id}"><span class="ka">${k.avatar}</span><span class="kn">${esc(k.name||'Friend')}</span></button>`}).join('');$('#kids').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{actx();switchKid(b.dataset.k);show('home');refresh();say(`Hi ${S.name||'friend'}!|Let's play!`)});applyScene(null);show('who')}
+function show(id){document.body.dataset.screen=id;document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));$('#gear').hidden=$('#gearTip').hidden=id!=='home';$('#whoChip').hidden=id!=='home'||PR.list.length<2}
 function capt(t){$('#cap').textContent=t||''}
 function drawStars(){if(!run)return;const d=dayRec();$('#stars').innerHTML=run.acts.map((id,i)=>`<span class="st ${d.done.includes(id)?'ok':''} ${i===run.ai?'cur':''}">${ACTS[id].icon}</span>`).join('')}
 function drawDots(){$('#dots').innerHTML=run&&run.total?Array.from({length:run.total},(_,i)=>`<i class="${i<run.ri?'on':''}"></i>`).join(''):''}
@@ -544,7 +571,7 @@ function renderMusic(r){const k=r.k;stage.innerHTML=`<div class="music">${Array.
   if(i===r.seq[pos]){pos++;if(pos>=r.seq.length){busy=true;record(run.id,run.wrongs===0);setTimeout(()=>{fx.yay();burst(b)},350);advance(`${praise()} You played it!`)}}else{run.wrongs++;busy=true;if(run.wrongs>=3){record(run.id,false);fx.yay();advance('Great try! What lovely music!');return}setTimeout(()=>{fx.hmm();say('Oops! Listen again!');setTimeout(()=>{if(cur===r)demo()},1300)},400)}}))}
 /* ---------- home and grown-up panel ---------- */
 function weekHTML(){const dow=(new Date().getDay()+6)%7;return Array.from({length:7},(_,i)=>{const off=dow-i,t=today(off),x=S.days[t.key];return`<div class="wd ${x&&x.sticker?'has':''} ${off===0?'today':''}"><span class="ws">${x&&x.sticker?esc(x.sticker):''}</span><span class="wl">${'MTWTFSS'[i]}</span></div>`}).join('')}
-function refresh(){const d=dayRec();const L=level();const th=theme();const all=d.plan.every(id=>d.done.includes(id));const nxt=d.plan.findIndex(id=>!d.done.includes(id));
+function refresh(){const wc=$('#whoChip');if(wc){wc.textContent=`${S.avatar} ${S.name||'Friend'} ⇄`;wc.hidden=PR.list.length<2||document.body.dataset.screen==='who'}const d=dayRec();const L=level();const th=theme();const all=d.plan.every(id=>d.done.includes(id));const nxt=d.plan.findIndex(id=>!d.done.includes(id));
  $('#hi').textContent=`Hi, ${S.name||'friend'}!`;
  $('#bubTxt').textContent=!d.revealed?'A surprise is waiting for you!':all?`All done! See you tomorrow!`:`It's ${th.name}! Let's play!`;
  $('#buddyE').textContent=d.revealed?th.friend:'🎁';const hat=d.revealed?accNow():null;$('#buddyHat').textContent=hat?hat[1]:'';const fl=Object.values(S.friends||{});$('#friendsRow').innerHTML=fl.length?`<span>Friends:</span>${fl.map(f=>`<i>${esc(f.e)}</i>`).join('')}`:'';$('#buddy').classList.toggle('gift',!d.revealed);
@@ -558,15 +585,18 @@ function openParent(){hush();const d=dayRec(),L=level(),am=ageMonths();const key
  const cal=Array.from({length:14},(_,i)=>{const t=today(13-i),x=S.days[t.key];return`<i class="${x&&x.sticker?'f':x&&(x.done||[]).length?'p':''}" title="${t.key}"></i>`}).join('');
  const rows=Object.keys(ACTS).map(k=>{const st=S.stats[k];const A=ACTS[k];return`<tr><td>${A.icon} ${esc(A.name)}${A.min>L?` <span class="muted">(from level ${A.min})</span>`:''}</td><td class="n">${st?st.n:0}</td><td class="n">${st&&st.n?Math.round(st.f/st.n*100)+'%':'–'}</td><td class="n">${A.motor||k==='count'?'–':choicesFor(k,L)}</td></tr>`}).join('');
  $('#panel').innerHTML=`<div class="phead"><h3>Grown-up corner</h3><button class="pbtn" id="pClose">Close</button></div>
- <h3>Child</h3>
+ <h3>Kids</h3>
+ <div class="kidrow">${PR.list.map(id=>{const k=id===PR.cur?S:peek(id);return`<button class="pbtn ${id===PR.cur?'go':''}" data-kid="${id}">${k.avatar} ${esc(k.name||'New child')}</button>`}).join('')}<button class="pbtn" id="pAddKid">+ Add a child</button></div>
+ <p class="muted">Each child has their own games, stickers, level and voice settings, and plays one set a day. Tap a name to change that child's settings below.</p>
+ <h3>${esc(S.name||'Child')}</h3>
  <div class="row"><label for="pName">Name</label><input id="pName" maxlength="20" value="${esc(S.name)}"></div>
- <div class="row"><label for="pBirth">Birth month</label><input id="pBirth" type="month" value="${esc(S.birth)}"></div>
+ <div class="row"><label for="pBdate">Birthday</label><input id="pBdate" type="date" max="${today().key}" value="${esc(S.bdate||(S.birth?`${S.birth}-${String(S.bday||1).padStart(2,'0')}`:''))}"></div>
+ <div class="row"><span>Picture</span><div class="avs">${AVS.map(a=>`<button class="av ${S.avatar===a?'on':''}" data-av="${a}" aria-label="Picture ${a}">${a}</button>`).join('')}</div></div>
  <div class="row"><span>Age now</span><span id="pAge">${Math.floor(am/12)} years ${am%12} months</span></div>
  <div class="row"><label for="pLevel">Level</label><select id="pLevel"><option value="0">Automatic by age (now level ${S.level?'–':L})</option>${[1,2,3,4].map(i=>`<option value="${i}" ${S.level===i?'selected':''}>Level ${i}: ${LV[i]}</option>`).join('')}</select></div>
- <div class="row"><label for="pBday">Birthday (day of the month)</label><input id="pBday" type="number" min="1" max="31" inputmode="numeric" value="${esc(S.bday||'')}" placeholder="For her birthday surprise"></div>
- <p class="muted">Automatic moves her up on her 3rd, 4th and 5th birthdays. Within a level each game also adapts: 7 of 8 first tries right adds a picture choice; a run of misses takes one away.</p>
- <h3>How she gets help</h3>
- <p class="muted">Nothing can be failed. A wrong tap wobbles and the voice names what she tapped. After 2 misses the right answer glows. Tapping today's friend (top right in a game) repeats the question; tapping it twice shows the answer. If she does nothing for about 9 seconds the friend gently asks again ("Take your time... you can do it!"), and after about 19 seconds it says "Let me help you!" and shows her the answer. Every game starts with a spoken how-to, and every question is said out loud with short pauses. Answers she needed help with don't count toward the level going up.</p>
+ <p class="muted">Automatic moves them up on their 3rd, 4th and 5th birthdays. Within a level each game also adapts: 7 of 8 first tries right adds a picture choice; a run of misses takes one away.</p>
+ <h3>How they get help</h3>
+ <p class="muted">Nothing can be failed. A wrong tap wobbles and the voice names what they tapped. After 2 misses the right answer glows. Tapping today's friend (top right in a game) repeats the question; tapping it twice shows the answer. If they do nothing for about 9 seconds the friend gently asks again ("Take your time... you can do it!"), and after about 19 seconds it says "Let me help you!" and shows the answer. Every game starts with a spoken how-to, and every question is said out loud with short pauses. Answers they needed help with don't count toward the level going up.</p>
  <h3>Sound</h3>
  <div class="row"><label for="pSound">Voice and sounds on</label><input id="pSound" type="checkbox" ${S.sound?'checked':''}></div>
  <div class="row"><label for="pVoice">Voice</label><select id="pVoice">${femVoices().map(v=>`<option value="device|${esc(v.name)}" ${S.voice==='device'&&devVoice&&devVoice.name===v.name?'selected':''}>Woman's voice: ${esc(v.name)}</option>`).join('')||`<option value="device|" selected>iPad voice</option>`}${[['claude:airy','Claude voice: soft'],['claude:rounded','Claude voice: gentle'],['claude:buttery','Claude voice: warm'],['claude:glassy','Claude voice: bright']].map(([v,l])=>`<option value="${v}" ${S.voice===v?'selected':''} ${tts?'':'disabled'}>${l}</option>`).join('')}</select></div>
@@ -579,9 +609,9 @@ function openParent(){hush();const d=dayRec(),L=level(),am=ageMonths();const key
  <button class="pbtn go" id="pMore">Play another set today</button><button class="pbtn" id="pShuffle">Swap today's games</button>
  <h3>Coming up</h3>
  <p>${(()=>{const un=unlocked(),fd=fullDays(),left=3-fd%3;const nf=Object.keys(S.friends||{}).length;return `${un.length} of ${ORDER.length} games unlocked${un.length<ORDER.length?`; the next one (${esc(ACTS[ORDER[un.length]].name)}) arrives after ${left} more full day${left===1?'':'s'}`:''}.<br>Friends met: ${nf} of ${ALLT().length}. Next friend outfit in ${7-(S.stickers.length%7)} sticker${7-(S.stickers.length%7)===1?'':'s'}.`})()}</p>
- <p class="muted">Special days: Hearts day (Feb 12–14), Pumpkin patch days (Oct 25–31), Holiday days (Dec 20–26) and her birthday${S.bday?'':' (add the day above)'}. Fridays end with a dance party. The falling snowflakes, petals, butterflies or leaves change with the season. Regular themes rotate through 20, so each comes back about every 3 weeks.</p>
+ <p class="muted">Special days: Hearts day (Feb 12–14), Pumpkin patch days (Oct 25–31), Holiday days (Dec 20–26) and their birthday${S.bday?'':' (add the day above)'}. Fridays end with a dance party. The falling snowflakes, petals, butterflies or leaves change with the season. Regular themes rotate through 20, so each comes back about every 3 weeks.</p>
  <h3>Try any game</h3>
- <p class="muted">Plays one game at the current level as a preview. Nothing is saved and her day isn't affected.</p>
+ <p class="muted">Plays one game at the current level as a preview. Nothing is saved and their day isn't affected.</p>
  <div>${Object.keys(ACTS).filter(k=>ACTS[k].min<=L).map(k=>`<button class="pbtn" data-try="${k}">${ACTS[k].icon} ${esc(ACTS[k].name)}</button>`).join('')}</div>
  <h3>Progress</h3>
  <p>${played} day${played===1?'':'s'} played · ${S.stickers.length} sticker${S.stickers.length===1?'':'s'} · ${mins?`about ${mins} min a day`:'time per day shows after the first full day'}</p>
@@ -589,24 +619,28 @@ function openParent(){hush();const d=dayRec(),L=level(),am=ageMonths();const key
  <table><thead><tr><th>Game</th><th class="n">Rounds</th><th class="n">First try</th><th class="n">Choices</th></tr></thead><tbody>${rows}</tbody></table>
  <h3>Why these games</h3>
  <ul class="why">${Object.values(ACTS).map(A=>`<li><b>${esc(A.name)}.</b> ${esc(A.why)}</li>`).join('')}</ul>
- <p class="muted">Pediatric guidance (AAP) for ages 2–5: keep screen time short and high quality, and play alongside her when you can. Name things together off-screen too.</p>
- <h3>Reset</h3><button class="pbtn" id="pReset">Erase all progress</button>`;
+ <p class="muted">Pediatric guidance (AAP) for ages 2–5: keep screen time short and high quality, and play alongside them when you can. Name things together off-screen too.</p>
+ <h3>Reset</h3><button class="pbtn" id="pReset">Erase ${esc(S.name||'this child')}'s progress</button>${PR.list.length>1?`<button class="pbtn" id="pRemove">Remove ${esc(S.name||'this child')}</button>`:''}`;
  $('#parent').hidden=false;
  $('#pClose').onclick=closeParent;
  $('#panel').querySelectorAll('[data-try]').forEach(b=>b.onclick=()=>{const id=b.dataset.try;$('#parent').hidden=true;actx();run={acts:[id],ai:0,t0:Date.now(),ri:0,total:0,last:null,wrongs:0,preview:true};show('game');$('#friendE').textContent=theme().friend;startAct()});
- $('#pBday').onchange=e=>{const v=Math.round(+e.target.value);S.bday=v>=1&&v<=31?v:0;save()};
  $('#pName').onchange=e=>{S.name=e.target.value.trim().slice(0,20)||'friend';save()};
- $('#pBirth').onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){S.birth=e.target.value;replan();save();openParent()}};
+ $('#pBdate').onchange=e=>{const v=e.target.value;if(/^\d{4}-\d{2}-\d{2}$/.test(v)){S.bdate=v;S.birth=v.slice(0,7);S.bday=+v.slice(8);replan();save();openParent()}};
+ $('#panel').querySelectorAll('[data-av]').forEach(b=>b.onclick=()=>{S.avatar=b.dataset.av;save();openParent()});
+ $('#panel').querySelectorAll('[data-kid]').forEach(b=>b.onclick=()=>{switchKid(b.dataset.kid);openParent()});
+ $('#pAddKid').onclick=()=>{const id='k'+Date.now().toString(36);const used=PR.list.map(k=>peek(k).avatar);const n=Object.assign(clone(DEF),{avatar:AVS.find(a=>!used.includes(a))||'🐻',voice:S.voice,devName:S.devName,pace:S.pace,sound:S.sound,updated:Date.now()});try{localStorage.setItem(kidKey(id),JSON.stringify(n))}catch(e){}PR.list.push(id);switchKid(id);openParent();const nm=$('#pName');if(nm)nm.focus()};
+ const rm=$('#pRemove');if(rm){let a2=false;rm.onclick=()=>{if(!a2){a2=true;rm.textContent=`Tap again to remove ${S.name||'this child'}`;return}try{localStorage.removeItem(kidKey(PR.cur))}catch(e){}PR.list=PR.list.filter(k=>k!==PR.cur);PR.cur=PR.list[0];saveP();S=load();fixBirth();pickVoice();refresh();openParent()}}
  $('#pLevel').onchange=e=>{S.level=+e.target.value;replan();save();openParent()};
  $('#pSound').onchange=e=>{S.sound=e.target.checked;save()};
  const hear=()=>{actx();say(`Hi ${S.name||'friend'}! Can you find the red one? Great job, sweetie!`)};$('#pVoice').onchange=e=>{const v=e.target.value;if(v.startsWith('device|')){S.voice='device';S.devName=v.slice(7);pickVoice()}else S.voice=v;save();hear()};$('#pPace').onchange=e=>{S.pace=e.target.value;save();hear()};$('#pHear').onclick=hear;
  $('#pMore').onclick=()=>{const t=today(),{cog,mot}=pools(level());const old=S.days[t.key]||{};S.days[t.key]={plan:[...sample(cog,2),pick(mot)],done:[],ms:old.ms||0,sticker:old.sticker,extra:true};save();closeParent()};
  $('#pShuffle').onclick=()=>{const t=today(),{cog,mot}=pools(level());const old=dayRec();S.days[t.key]=Object.assign({},old,{plan:[...sample(cog,2),pick(mot)],done:[]});save();openParent()};
- let armed=false;$('#pReset').onclick=e=>{if(!armed){armed=true;e.target.textContent='Tap again to erase everything';return}const keep={name:S.name,birth:S.birth,level:S.level,voice:S.voice,sound:S.sound};S=Object.assign(clone(DEF),keep);save();openParent()}}
+ let armed=false;$('#pReset').onclick=e=>{if(!armed){armed=true;e.target.textContent='Tap again to erase this child\u2019s progress';return}const keep={name:S.name,avatar:S.avatar,bdate:S.bdate,birth:S.birth,bday:S.bday,level:S.level,voice:S.voice,devName:S.devName,pace:S.pace,sound:S.sound};S=Object.assign(clone(DEF),keep);save();openParent()}}
 function replan(){const d=S.days[today().key];if(d&&!(d.done||[]).length)delete S.days[today().key]}
 function closeParent(){$('#parent').hidden=true;save();refresh()}
 
 $('#play').addEventListener('click',play);
+$('#whoChip').addEventListener('click',()=>{hush();showWho()});
 $('#buddy').addEventListener('click',()=>{actx();const d=dayRec(),th=theme(),b=$('#buddy');b.classList.remove('talk');void b.offsetWidth;b.classList.add('talk');const all=d.plan.every(id=>d.done.includes(id));say(!d.revealed?`Hi ${S.name||'friend'}! A surprise is inside! Tap the big button to play!`:all?`Great playing today, ${S.name||'friend'}! See you tomorrow!`:`Hi ${S.name||'friend'}! I'm ${th.fname}! Let's play!`)});
 $('#friend').addEventListener('click',askFriend);
 $('#doneHome').addEventListener('click',()=>{goHome();say(`See you tomorrow, ${S.name||'friend'}!|Bye bye!`)});
@@ -617,8 +651,8 @@ document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hush()});
 (()=>{const m=new Date().getMonth();const e=[2,3,4].includes(m)?'🌸':[5,6,7].includes(m)?'🦋':[8,9,10].includes(m)?'🍂':'❄️';$('#season').innerHTML=Array.from({length:8},(_,i)=>{const dur=16+Math.random()*10;return`<span style="left:${5+i*12+Math.random()*6}%;font-size:${2.4+Math.random()*1.6}vmin;animation-duration:${dur.toFixed(1)}s;animation-delay:${(-Math.random()*dur).toFixed(1)}s">${e}</span>`}).join('')})();
 refresh();
-let firstRun=false;try{firstRun=!localStorage.getItem(KEY)}catch(e){}
-if(firstRun){openParent();$('#panel').insertAdjacentHTML('afterbegin','<p style="background:#fff4c9;border-radius:14px;padding:10px 14px;margin:0 0 10px"><b>Welcome!</b> Add her name and birth month below, then tap Close. Everything is saved on this iPad only.</p>')}
+if(firstRun){openParent();$('#panel').insertAdjacentHTML('afterbegin','<p style="background:#fff4c9;border-radius:14px;padding:10px 14px;margin:0 0 10px"><b>Welcome!</b> Add your child\'s name and birthday below. Have more than one child? Tap “+ Add a child”. Tap Close when you\'re done. Everything is saved on this iPad only.</p>')}
+else if(PR.list.length>1)showWho();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
 </script>
