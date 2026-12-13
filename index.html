@@ -360,6 +360,10 @@ body[data-screen=game] #season{opacity:.35}
 <button id="gear" class="ib" aria-label="Grown-up settings, press and hold"><svg class="i" viewBox="0 0 36 36"><circle cx="18" cy="18" r="5"/><path d="M18 3v5M18 28v5M3 18h5M28 18h5M7.4 7.4l3.5 3.5M25.1 25.1l3.5 3.5M7.4 28.6l3.5-3.5M25.1 10.9l3.5-3.5"/></svg><svg class="ring" viewBox="0 0 60 60"><circle cx="30" cy="30" r="27"/></svg></button>
 <div id="parent" class="sheet" hidden><div class="panel" id="panel"></div></div>
 <script>
+(function(){var shown=false;function fail(msg){if(shown)return;shown=true;try{var d=document.createElement('div');d.id='crash';d.setAttribute('style','position:fixed;inset:0;z-index:99999;background:#fff7e6;display:flex;flex-direction:column;align-items:center;justify-content:center;font:20px system-ui,sans-serif;color:#333;text-align:center;padding:24px');d.innerHTML='<div style="font-size:80px">🧸</div><p style="font-size:26px;font-weight:700;margin:10px 0">Oops! Let\'s try that again.</p><button id="crashBtn" style="font-size:24px;padding:14px 34px;border:0;border-radius:999px;background:#ff7b6b;color:#fff;margin:10px">Tap to restart</button><p style="font-size:12px;color:#999;max-width:600px">'+String(msg||'').replace(/[<>&]/g,'').slice(0,300)+'</p>';document.body.appendChild(d);document.getElementById('crashBtn').onclick=function(){try{if(window.caches)caches.keys().then(function(ks){ks.forEach(function(k){if(k.indexOf('daily-play-v')===0)caches.delete(k)})})}catch(e){}setTimeout(function(){location.reload()},300)}}catch(e){}}
+window.__fail=fail;window.addEventListener('error',function(e){if(!window.__booted)fail((e&&e.message)||'Error')});window.addEventListener('unhandledrejection',function(e){});setTimeout(function(){if(!window.__booted)fail('The game took too long to start.')},12000)})();
+</script>
+<script>
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -402,9 +406,9 @@ function devSay(text){return new Promise(res=>{if(!('speechSynthesis' in window)
 function voiceName(){const v=S.voice||'device';return v.startsWith('claude:')&&tts?v.split(':')[1]:null}
 function say(text){const id=++sayId;if(!S.sound||!text)return Promise.resolve();const parts=String(text).split('|').map(x=>x.trim()).filter(Boolean);if(!parts.length)return Promise.resolve();const cv=voiceName();if(cv){try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}const rate=S.pace==='slow'?.8:.95;return tts.speak(parts.map(t=>({text:t,voice:cv,rate,language:'en'}))).catch(()=>id===sayId?devSeq(parts,id):null)}if(useRec()){try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}return recSeq(parts,id)}return devSeq(parts,id)}
 let CLIPS=null,clipSrc=null;const clipBuf=new Map();
-fetch('voice/manifest.json').then(r=>r.ok?r.json():null).then(m=>{if(m&&m.clips){CLIPS=m;setTimeout(prefetchClips,4000)}}).catch(()=>{});
+fetch('voice/manifest.json').then(r=>r.ok?r.json():null).then(m=>{if(m&&m.clips){CLIPS=m}}).catch(()=>{});
 const useRec=()=>!!CLIPS&&S.voice==='rec';
-const sents=seg=>seg.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).map(x=>x.trim()).filter(Boolean);
+const sents=seg=>{const out=[];let cur='';const parts=seg.split(/(\s+)/);for(let i=0;i<parts.length;i++){const w=parts[i];cur+=w;const nx=parts[i+2];if(/[.!?]$/.test(w)&&nx&&/^[A-Z0-9]/.test(nx)){out.push(cur.trim());cur=''}}if(cur.trim())out.push(cur.trim());return out};
 function clipId(t){const c=CLIPS.clips;if(c[t])return c[t];const n=(S.name||'').trim();if(n&&n.toLowerCase()!=='friend'&&t.includes(n)){const f=t.split(n).join('friend');if(c[f]&&!/ is for friend/.test(f))return c[f]}return null}
 async function clipGet(id){if(clipBuf.has(id))return clipBuf.get(id);const a=actx();if(!a)throw 0;const r=await fetch('voice/'+id+'.mp3');if(!r.ok)throw 0;const ab=await r.arrayBuffer();const b=await new Promise((ok,no)=>{const p=a.decodeAudioData(ab,ok,no);if(p&&p.then)p.then(ok,no)});if(clipBuf.size>60)clipBuf.delete(clipBuf.keys().next().value);clipBuf.set(id,b);return b}
 function clipPlay(buf){return new Promise(res=>{const a=actx();if(!a)return res();try{const src=a.createBufferSource();src.buffer=buf;src.playbackRate.value=S.pace==='normal'?1.1:1;const g=a.createGain();g.gain.value=1;src.connect(g);g.connect(a.destination);clipSrc=src;const t=setTimeout(res,buf.duration*1000+800);src.onended=()=>{clearTimeout(t);if(clipSrc===src)clipSrc=null;res()};src.start()}catch(e){res()}})}
@@ -843,7 +847,8 @@ $('#parent').addEventListener('click',e=>{if(e.target.id==='parent')closeParent(
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hush()});
 (()=>{const m=new Date().getMonth();const e=[2,3,4].includes(m)?'🌸':[5,6,7].includes(m)?'🦋':[8,9,10].includes(m)?'🍂':'❄️';$('#season').innerHTML=Array.from({length:8},(_,i)=>{const dur=16+Math.random()*10;return`<span style="left:${5+i*12+Math.random()*6}%;font-size:${2.4+Math.random()*1.6}vmin;animation-duration:${dur.toFixed(1)}s;animation-delay:${(-Math.random()*dur).toFixed(1)}s">${e}</span>`}).join('')})();
-migrateTiers();refresh();
+try{migrateTiers();refresh();}catch(e){window.__fail&&window.__fail('Startup: '+e.message)}
+window.__booted=true;
 if(firstRun){openParent();$('#panel').insertAdjacentHTML('afterbegin','<p style="background:#fff4c9;border-radius:14px;padding:10px 14px;margin:0 0 10px"><b>Welcome!</b> Add your child\'s name and birthday below. Have more than one child? Tap “+ Add a child”. Tap Close when you\'re done. Everything is saved on this iPad only.</p>')}
 else if(PR.list.length>1)showWho();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
